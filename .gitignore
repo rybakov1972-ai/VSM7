@@ -1,0 +1,11 @@
+node_modules/
+dist/
+output/
+test-results/
+playwright-report/
+scripts/__pycache__/
+VSM7-Workspaces/
+VSM10-Workspaces/
+sources/
+*.pdf
+.DS_Store

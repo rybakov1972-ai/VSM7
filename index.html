@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>VSM7 Workshop Workspace</title>
+    <title>VSM10 beta · VSM7 Workshop Workspace</title>
     <script>
       try {
         var savedMode = localStorage.getItem("vsm7-color-mode");
@@ -39,5 +39,6 @@
       }, 2500);
     </script>
     <script type="module" src="./src/presentation/app.js?v=20261028-step7-dialog"></script>
+    <script type="module">import { bootI18n } from "./src/i18n/i18n.js?v=20261214-vsm10-i18n"; bootI18n();</script>
   </body>
 </html>
