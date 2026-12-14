@@ -304,7 +304,7 @@ function render() {
     <header class="topbar">
       <a class="brand-block" href="#/start" aria-label="Go to the VSM7 start page" title="Go to start page">
         ${renderBrandMark()}
-        <strong class="brand-name">VSM7</strong>
+        <strong class="brand-name">VSM10 beta</strong>
       </a>
       <div class="topbar-context">
         ${headerContextItem("Organization", workspace.organization.name || "New Organization")}
