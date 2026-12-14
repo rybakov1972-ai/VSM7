@@ -1,7 +1,7 @@
 // VSM10 beta — lightweight runtime localization layer (no dependencies).
 // Translates rendered UI text in the main document and in every same-origin iframe.
 // It never touches stored data: only text nodes and a few presentation attributes are rewritten.
-import { RU, RU_PATTERNS } from "./ru.js?v=20261214-vsm10-i18n";
+import { RU, RU_PATTERNS } from "./ru.js?v=20261214-vsm10-i18n2";
 
 export const LANG_KEY = "vsm10-lang";
 const ATTRS = ["title", "aria-label", "placeholder", "alt"];
@@ -49,6 +49,27 @@ export function translateText(text, dict = RU, patterns = compiledPatterns) {
   return lead + out + trail;
 }
 
+// Exports (Word/Excel): translate fixed headings and column titles only; user data and file names stay as they are.
+// Active only in a browser page that is in Russian mode, so unit tests and the English mode are unaffected.
+let exportLang = null;
+export function translateForExport(text) {
+  if (typeof text !== "string" || typeof document === "undefined") return text;
+  if (exportLang === null) exportLang = getLang();
+  if (exportLang !== "ru") return text;
+  const t = translateText(text);
+  return t === null ? text : t;
+}
+
+// Raster images with English text have a Russian twin next to them (see docs/ru-glossary.md).
+const IMAGE_SWAP = [["step1-recursion-segmentation.jpg", "step1-recursion-segmentation.ru.svg"]];
+function localizeImage(el) {
+  if (el.tagName !== "IMG") return;
+  const src = el.getAttribute("src") || "";
+  for (const [from, to] of IMAGE_SWAP) {
+    if (src.includes(from) && !src.includes(to)) { el.setAttribute("src", src.replace(from, to)); break; }
+  }
+}
+
 function translateNode(node) {
   if (node.nodeType === 3) {
     const parent = node.parentElement;
@@ -67,6 +88,7 @@ function translateNode(node) {
     const t = translateText(node.value); if (t !== null) node.value = t;
   }
   if (node.tagName === "IFRAME") hookFrame(node);
+  localizeImage(node);
   const walker = node.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   let n = walker.nextNode();
   while (n) {
@@ -78,6 +100,7 @@ function translateNode(node) {
         if (v) { const t = translateText(v); if (t !== null && t !== v) n.setAttribute(a, t); }
       }
       if (n.tagName === "IFRAME") hookFrame(n);
+      localizeImage(n);
     }
     n = walker.nextNode();
   }

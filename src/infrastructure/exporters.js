@@ -14,6 +14,8 @@ import {
 } from "../domain/vsm.js?v=20260729-steering-master-nav-audit";
 import { calculateSegmentationEvaluationTotals } from "../domain/segmentationEvaluation.js?v=20260814-step1-weighted-evaluation";
 
+import { translateForExport } from "../i18n/i18n.js?v=20261214-vsm10-i18n2";
+
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export function exportProjectJson(workspace) {
@@ -1303,7 +1305,7 @@ function wordParagraph(text, style = "") {
 
 function wordRuns(text) {
   return String(text || "").split(/\n/).map((line, index) => (
-    `${index ? "<w:r><w:br/></w:r>" : ""}<w:r><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`
+    `${index ? "<w:r><w:br/></w:r>" : ""}<w:r><w:t xml:space="preserve">${escapeXml(translateForExport(line))}</w:t></w:r>`
   )).join("");
 }
 
@@ -1418,7 +1420,7 @@ function worksheetXml(rows) {
     ${safeRows.map((row, rowIndex) => `
       <row r="${rowIndex + 1}">
         ${(Array.isArray(row) ? row : [row]).map((cell, cellIndex) => `
-          <c r="${cellReference(rowIndex, cellIndex)}" t="inlineStr"><is><t>${escapeXml(cell)}</t></is></c>
+          <c r="${cellReference(rowIndex, cellIndex)}" t="inlineStr"><is><t>${escapeXml(typeof cell === "string" ? translateForExport(cell) : cell)}</t></is></c>
         `).join("")}
       </row>
     `).join("")}
