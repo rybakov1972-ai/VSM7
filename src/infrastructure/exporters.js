@@ -14,7 +14,7 @@ import {
 } from "../domain/vsm.js?v=20260729-steering-master-nav-audit";
 import { calculateSegmentationEvaluationTotals } from "../domain/segmentationEvaluation.js?v=20260814-step1-weighted-evaluation";
 
-import { translateForExport } from "../i18n/i18n.js?v=20261214-vsm10-i18n2";
+import { translateForExport } from "../i18n/i18n.js?v=20261214-vsm10-i18n3";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 

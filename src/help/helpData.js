@@ -1,8 +1,8 @@
 // VSM10 beta — help data module (RU + EN): cards per screen/step, glossary, route mapping, search index.
-import { CARDS_A } from "./helpCardsA.js?v=20261214-vsm10-help2";
-import { CARDS_B } from "./helpCardsB.js?v=20261214-vsm10-help2";
-import { GLOSSARY } from "./helpGlossary.js?v=20261214-vsm10-help2";
-import { buildIndex } from "./helpSearch.js?v=20261214-vsm10-help2";
+import { CARDS_A } from "./helpCardsA.js?v=20261214-vsm10-help3";
+import { CARDS_B } from "./helpCardsB.js?v=20261214-vsm10-help3";
+import { GLOSSARY } from "./helpGlossary.js?v=20261214-vsm10-help3";
+import { buildIndex } from "./helpSearch.js?v=20261214-vsm10-help3";
 
 export { GLOSSARY };
 export const CARDS = [...CARDS_A, ...CARDS_B];
