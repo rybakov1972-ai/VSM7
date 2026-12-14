@@ -1,10 +1,10 @@
 // VSM10 beta — floating "?" help: pulsing button on every screen + popover with a Walker summary, a mini-tutorial,
 // an example and a client-side search box. No network, no LLM. Preferences live in localStorage.
 import { parseAppHash } from "../presentation/shared/appRouting.js?v=20260729-steering-master-nav-audit";
-import { getLang } from "../i18n/i18n.js?v=20261214-vsm10-i18n2";
-import { cardIdForRoute, SEARCH_INDEX, CARD_BY_ID, GLOSSARY } from "./helpData.js?v=20261214-vsm10-help2";
-import { search } from "./helpSearch.js?v=20261214-vsm10-help2";
-import { UI, renderCard, renderTerm, renderResults, renderVideo, cardFor } from "./helpView.js?v=20261214-vsm10-help2";
+import { getLang } from "../i18n/i18n.js?v=20261214-vsm10-i18n3";
+import { cardIdForRoute, SEARCH_INDEX, CARD_BY_ID, GLOSSARY } from "./helpData.js?v=20261214-vsm10-help3";
+import { search } from "./helpSearch.js?v=20261214-vsm10-help3";
+import { UI, renderCard, renderTerm, renderResults, renderVideo, cardFor } from "./helpView.js?v=20261214-vsm10-help3";
 
 const HIDE_KEY = "vsm10-help-hidden";
 const NOPULSE_KEY = "vsm10-help-nopulse";
@@ -29,7 +29,7 @@ const CSS = `
 .vsm10-help-body p{margin:0 0 6px}.vsm10-help-body ol,.vsm10-help-body ul{margin:0 0 6px;padding-left:20px}
 .vsm10-help-example{background:#eaf6ef;border-left:3px solid #16835a;padding:6px 10px;border-radius:6px}
 .vsm10-help-source{margin-top:10px;padding:8px 10px;background:#f7f9fc;border-radius:8px;font-size:12.5px;color:#475166}
-.vsm10-help-source h3{margin-top:0}.vsm10-help-alt{color:#606b7c;margin-top:-4px}
+.vsm10-help-source h3{margin-top:0}.vsm10-help-alt{color:#606b7c;margin-top:-4px}.vsm10-help-en{font-size:.72em;font-weight:400;color:#868e96;margin-left:.3em}
 .vsm10-help-ask{padding:10px 16px;border-top:1px solid #e3e9f1;background:#fafcff}
 .vsm10-help-ask input{width:100%;padding:9px 12px;border:1.5px solid #9fb4d6;border-radius:10px;font:inherit;background:#fff;color:#20242c}
 .vsm10-help-results{list-style:none;padding:0!important}.vsm10-help-results li{margin:4px 0}

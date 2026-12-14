@@ -1,5 +1,5 @@
 // VSM10 beta — help popover: pure HTML builders (no DOM access, unit-testable).
-import { CARD_BY_ID, WALKER_ATTRIBUTION, BASIS_NOTE, VIDEO } from "./helpData.js?v=20261214-vsm10-help2";
+import { CARD_BY_ID, WALKER_ATTRIBUTION, BASIS_NOTE, VIDEO } from "./helpData.js?v=20261214-vsm10-help3";
 
 export const UI = {
   ru: {
@@ -59,7 +59,7 @@ export function renderCard(card, lang) {
   const refs = card.refs.map((r) => "<li><strong>" + esc(t.pages + " " + r[0]) + "</strong> — " + esc(r[1 + i]) + "</li>").join("");
   return (
     '<article class="vsm10-help-card" data-card="' + esc(card.id) + '">' +
-    '<h2 id="vsm10-help-title" tabindex="-1">' + esc(card.title[i]) + "</h2>" +
+    '<h2 id="vsm10-help-title" tabindex="-1">' + esc(card.title[i]) + (i ? "" : ' <span class="vsm10-help-en" translate="no">(' + esc(card.title[1]) + ')</span>') + "</h2>" +
     "<h3>" + esc(t.summary) + "</h3><p>" + esc(card.summary[i]) + "</p>" +
     "<h3>" + esc(t.tutorial) + "</h3><ol>" + card.steps[i].map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol>" +
     "<h3>" + esc(t.example) + '</h3><p class="vsm10-help-example">' + esc(card.example[i]) + "</p>" +
@@ -91,7 +91,7 @@ export function renderResults(results, lang, query) {
     '<h3 id="vsm10-help-results-h">' + esc(t.results) + ' — «' + esc(query) + "»</h3>" +
     '<ul class="vsm10-help-results" aria-labelledby="vsm10-help-results-h">' +
     results.map((r) => {
-      const label = r.kind === "card" ? r.ref.title[i] : (i ? r.ref.en : r.ref.ru);
+      const label = r.kind === "card" ? r.ref.title[i] + (i ? "" : " (" + r.ref.title[1] + ")") : (i ? r.ref.en : r.ref.ru + " (" + r.ref.en + ")");
       const kind = r.kind === "card" ? t.card : t.term;
       return '<li><button type="button" class="vsm10-help-result" data-kind="' + r.kind + '" data-id="' + esc(r.id) + '"><span class="vsm10-help-kind">' + esc(kind) + "</span> " + esc(label) + "</button></li>";
     }).join("") + "</ul>"

@@ -1,16 +1,17 @@
 // VSM10 beta — lightweight runtime localization layer (no dependencies).
 // Translates rendered UI text in the main document and in every same-origin iframe.
 // It never touches stored data: only text nodes and a few presentation attributes are rewritten.
-import { RU, RU_PATTERNS } from "./ru.js?v=20261214-vsm10-i18n2";
+import { RU, RU_PATTERNS } from "./ru.js?v=20261214-vsm10-i18n3";
 
 export const LANG_KEY = "vsm10-lang";
 const ATTRS = ["title", "aria-label", "placeholder", "alt"];
 const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "CODE", "PRE"]);
 
+export const LANGS = ["ru", "ruen", "en"];
 export function getLang() {
   try {
     const saved = localStorage.getItem(LANG_KEY);
-    if (saved === "ru" || saved === "en") return saved;
+    if (LANGS.includes(saved)) return saved;
   } catch (_) { /* storage unavailable */ }
   // Automated browsers (existing VSM7 test-suite) default to the original English UI.
   if (typeof navigator !== "undefined" && navigator.webdriver) return "en";
@@ -18,7 +19,7 @@ export function getLang() {
 }
 
 export function setLang(lang) {
-  try { localStorage.setItem(LANG_KEY, lang === "en" ? "en" : "ru"); } catch (_) { /* ignore */ }
+  try { localStorage.setItem(LANG_KEY, LANGS.includes(lang) ? lang : "ru"); } catch (_) { /* ignore */ }
 }
 
 const compiledPatterns = RU_PATTERNS.map(([source, replacement]) => [new RegExp("^" + source + "$"), replacement]);
@@ -55,7 +56,7 @@ let exportLang = null;
 export function translateForExport(text) {
   if (typeof text !== "string" || typeof document === "undefined") return text;
   if (exportLang === null) exportLang = getLang();
-  if (exportLang !== "ru") return text;
+  if (exportLang === "en") return text;
   const t = translateText(text);
   return t === null ? text : t;
 }
@@ -70,19 +71,32 @@ function localizeImage(el) {
   }
 }
 
+// Original English of every translated text node / attribute, so the UI can show the translation context.
+const textOriginals = new WeakMap();
+const attrOriginals = new WeakMap();
+const touchedParents = new Set();
+let currentMode = "ru";
+let decorating = false;
+
 function translateNode(node) {
   if (node.nodeType === 3) {
     const parent = node.parentElement;
-    if (!parent || SKIP_TAGS.has(parent.tagName) || parent.closest("[data-no-i18n],[contenteditable='true']")) return;
+    if (!parent || SKIP_TAGS.has(parent.tagName) || parent.closest("[data-no-i18n],[contenteditable='true'],." + DECO_CLASS)) return;
     const t = translateText(node.nodeValue);
-    if (t !== null && t !== node.nodeValue) node.nodeValue = t;
+    if (t !== null && t !== node.nodeValue) {
+      if (!textOriginals.has(node)) textOriginals.set(node, node.nodeValue.replace(/\s+/g, " ").trim());
+      node.nodeValue = t;
+      touchedParents.add(parent);
+    } else if (textOriginals.has(node) && node.nodeValue !== textOriginals.get(node)) {
+      touchedParents.add(parent); // already translated earlier; make sure decorations exist
+    }
     return;
   }
   if (node.nodeType !== 1) return;
-  if (SKIP_TAGS.has(node.tagName) || node.hasAttribute("data-no-i18n")) return;
+  if (SKIP_TAGS.has(node.tagName) || node.hasAttribute("data-no-i18n") || (node.classList && node.classList.contains(DECO_CLASS))) return;
   for (const a of ATTRS) {
     const v = node.getAttribute(a);
-    if (v) { const t = translateText(v); if (t !== null && t !== v) node.setAttribute(a, t); }
+    if (v) { const t = translateText(v); if (t !== null && t !== v) { rememberAttr(node, a, v); node.setAttribute(a, t); } }
   }
   if (node.tagName === "INPUT" && (node.type === "button" || node.type === "submit") && node.value) {
     const t = translateText(node.value); if (t !== null) node.value = t;
@@ -94,16 +108,23 @@ function translateNode(node) {
   while (n) {
     if (n.nodeType === 3) translateNode(n);
     else {
-      if (SKIP_TAGS.has(n.tagName)) { n = nextSkipping(walker, n); continue; }
+      if (SKIP_TAGS.has(n.tagName) || (n.classList && n.classList.contains(DECO_CLASS))) { n = nextSkipping(walker, n); continue; }
       for (const a of ATTRS) {
         const v = n.getAttribute(a);
-        if (v) { const t = translateText(v); if (t !== null && t !== v) n.setAttribute(a, t); }
+        if (v) { const t = translateText(v); if (t !== null && t !== v) { rememberAttr(n, a, v); n.setAttribute(a, t); } }
       }
       if (n.tagName === "IFRAME") hookFrame(n);
       localizeImage(n);
     }
     n = walker.nextNode();
   }
+}
+
+function rememberAttr(el, attr, original) {
+  let m = attrOriginals.get(el);
+  if (!m) { m = {}; attrOriginals.set(el, m); }
+  if (!(attr in m)) m[attr] = original.replace(/\s+/g, " ").trim();
+  touchedParents.add(el);
 }
 
 function nextSkipping(walker, el) {
@@ -132,16 +153,20 @@ export function installOn(doc) {
   if (!doc || installedDocs.has(doc)) return;
   installedDocs.add(doc);
   doc.documentElement.lang = "ru";
-  doc.documentElement.setAttribute("data-vsm10-lang", "ru");
+  currentMode = getLang() === "ruen" ? "ruen" : "ru";
+  doc.documentElement.setAttribute("data-vsm10-lang", currentMode);
   const root = doc.body || doc.documentElement;
   translateNode(root);
+  decorate(doc);
   const observer = new (doc.defaultView || window).MutationObserver((records) => {
     for (const r of records) {
-      if (r.type === "characterData") translateNode(r.target);
+      if (r.type === "characterData") { if (decorating) continue; translateNode(r.target); scheduleDecorate(r.target.ownerDocument); }
       else if (r.type === "attributes") {
         const v = r.target.getAttribute(r.attributeName);
-        if (v) { const t = translateText(v); if (t !== null && t !== v) r.target.setAttribute(r.attributeName, t); }
-      } else r.addedNodes.forEach(translateNode);
+        if (decorating) continue;
+        if (v) { const t = translateText(v); if (t !== null && t !== v) { rememberAttr(r.target, r.attributeName, v); r.target.setAttribute(r.attributeName, t); } }
+        scheduleDecorate(r.target.ownerDocument);
+      } else { if (decorating) continue; r.addedNodes.forEach(translateNode); scheduleDecorate(r.target.ownerDocument); }
     }
   });
   observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
@@ -179,16 +204,18 @@ function injectToggle(doc, lang) {
   pill.className = "vsm10-lang-pill";
   pill.setAttribute("role", "group");
   pill.setAttribute("aria-label", "Язык интерфейса / Interface language");
-  for (const [code, label, title] of [["ru", "RU", "Русский интерфейс"], ["en", "EN", "English interface"]]) {
+  const active = lang === "en" ? "en" : lang === "ruen" ? "ruen" : "ru";
+  for (const [code, label, title] of [["ru", "RU", "Русский интерфейс; английский оригинал — во всплывающей подсказке и у ключевых терминов"], ["ruen", "RU+EN", "Русский интерфейс с английским оригиналом рядом с каждой надписью"], ["en", "EN", "English interface"]]) {
     const b = doc.createElement("button");
     b.type = "button";
     b.id = "vsm10-lang-" + code;
     b.textContent = label;
     b.title = title;
-    b.setAttribute("aria-pressed", String(code === lang));
-    if (code === lang) b.className = "is-active";
+    b.setAttribute("aria-pressed", String(code === active));
+    if (code === active) b.className = "is-active";
+    b.setAttribute("data-lang", code);
     b.addEventListener("click", () => {
-      if (code === lang) return;
+      if (code === active) return;
       setLang(code);
       doc.defaultView.location.reload();
     });
@@ -224,6 +251,157 @@ function markNoTranslate(root) {
   }
 }
 
+// ---------- VSM10 bilingual context: the English original next to the Russian ----------
+// RU mode: every translated element gets a title tooltip with its English original, and key VSM terms in
+// headings and labels also show the English inline in small grey text.
+// RU+EN mode: every translated heading / label / short text shows its English original after it in grey.
+// Decorations are separate <span>s appended to the element, so the translated text nodes themselves
+// (and stored data, exports and code that reads text) stay unchanged.
+const DECO_CSS = ".vsm10-en{font-size:.78em;font-weight:400;color:#868e96;margin-left:.3em;letter-spacing:0;text-transform:none;white-space:normal}" +
+  ".vsm10-en::before{content:'('}.vsm10-en::after{content:')'}" +
+  "svg .vsm10-en{font-size:.8em;fill:#868e96}"+ "button .vsm10-en[data-kind=ruen],a .vsm10-en[data-kind=ruen],[role=tab] .vsm10-en[data-kind=ruen]{display:block;margin-left:0;line-height:1.15}";
+const DECO_CLASS = "vsm10-en";
+const LABEL_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6", "LABEL", "LEGEND", "TH", "DT", "CAPTION", "BUTTON", "A", "OPTION", "SUMMARY", "LI", "TD", "text", "tspan", "SPAN", "DIV", "P", "B", "STRONG", "SMALL", "FIGCAPTION"]);
+const INLINE_TERMS = [
+  ["[Сс]истем\\p{L}* в фокусе", "System-in-Focus"],
+  ["[Сс]истем[аыуе] 3\\*|\\bS3\\*", "S3* · audit"],
+  ["[Сс]истем[аыуе] 1\\b|\\bS1\\b", "System 1"],
+  ["[Сс]истем[аыуе] 2\\b|\\bS2\\b", "System 2"],
+  ["[Сс]истем[аыуе] 3\\b|\\bS3\\b(?!\\*)", "System 3"],
+  ["[Сс]истем[аыуе] 4\\b|\\bS4\\b", "System 4"],
+  ["[Сс]истем[аыуе] 5\\b|\\bS5\\b", "System 5"],
+  ["[Пп]роверк\\p{L}* и обследован\\p{L}*", "S3* · audit"],
+  ["[Мм]етасистем\\p{L}*", "Metasystem"],
+  ["[Оо]перационн\\p{L}* (?:единиц|элемент)\\p{L}*", "Operational Unit"],
+  ["[Оо]перационн\\p{L}* деятельност\\p{L}*", "Operation"],
+  ["(?<!\\p{L})[Сс]ред(?:а|ы|е|у|ой)\\b", "Environment"],
+  ["[Нн]еобходим\\p{L}* разнообраз\\p{L}*", "requisite variety"],
+  ["[Рр]азнообраз\\p{L}*", "variety"],
+  ["[Оо]слабител\\p{L}*|[Оо]слаблен\\p{L}* разнообраз\\p{L}*", "attenuator"],
+  ["[Уу]силител\\p{L}*|[Уу]силен\\p{L}* разнообраз\\p{L}*", "amplifier"],
+  ["[Пп]реобразовател\\p{L}*|[Тт]рансдукц\\p{L}*", "transducer"],
+  ["[Аа]лгедоническ\\p{L}*", "algedonic"],
+  ["[Рр]екурс\\p{L}*", "recursion"],
+  ["[Жж]изнеспособн\\p{L}* систем\\p{L}*", "viable system"],
+  ["[Гг]омеостат\\p{L}*", "homeostat"],
+  ["[Аа]втоном\\p{L}*", "autonomy"],
+  ["[Сс]вязност\\p{L}*", "cohesion"],
+  ["[Рр]есурсн\\p{L}* соглашен\\p{L}*", "resource bargain"],
+  ["[Кк]олебан\\p{L}*", "oscillation"],
+  ["(?<!\\p{L})КЗ\\b", "SCT"],
+  ["(?<!\\p{L})КПК\\b", "KBC"],
+  ["[Шш]естёрк\\p{L}* управлен\\p{L}*", "Six Pack of Control"],
+  ["Steering Master", "Steering Master"],
+  ["[Рр]евизионн\\p{L}* групп\\p{L}*", "Audit Group"],
+].map(([src, en]) => [new RegExp(src, "u"), new RegExp(src, "gu"), en]);
+
+function ensureDecoCss(doc) {
+  if (doc.getElementById("vsm10-en-css")) return;
+  const st = doc.createElement("style");
+  st.id = "vsm10-en-css";
+  st.textContent = DECO_CSS;
+  (doc.head || doc.documentElement).appendChild(st);
+}
+const ownTextNodes = (el) => [...el.childNodes].filter((n) => n.nodeType === 3);
+const ownVisibleText = (el) => ownTextNodes(el).map((n) => n.nodeValue).join(" ").replace(/\s+/g, " ").trim();
+function ownOriginals(el) {
+  const out = [];
+  for (const n of ownTextNodes(el)) if (textOriginals.has(n)) out.push(textOriginals.get(n));
+  return [...new Set(out)];
+}
+
+function keyTermsFor(ruText, enOriginal) {
+  const found = [];
+  let rest = ruText;
+  const enLow = (enOriginal || "").toLowerCase();
+  for (const [re, reAll, en] of INLINE_TERMS) {
+    if (!re.test(rest)) continue;
+    rest = rest.replace(reAll, " ");
+    const probe = en === "S3* · audit" ? "s3*" : en.toLowerCase();
+    if (enLow.includes(probe)) continue; // the English is already shown in the label itself
+    if (!found.includes(en)) found.push(en);
+    if (found.length >= 3) break;
+  }
+  return found;
+}
+
+function setDeco(el, text, kind) {
+  let span = [...el.children].find((c) => c.classList && c.classList.contains(DECO_CLASS));
+  if (!text) { if (span) span.remove(); return; }
+  if (!span) {
+    const doc = el.ownerDocument;
+    const isSvg = el.namespaceURI === "http://www.w3.org/2000/svg";
+    span = doc.createElementNS(isSvg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", isSvg ? "tspan" : "span");
+    span.setAttribute("class", DECO_CLASS);
+    span.setAttribute("translate", "no");
+    span.setAttribute("aria-hidden", "true");
+    el.appendChild(span);
+  }
+  if (span.textContent !== text) span.textContent = text;
+  if (span.getAttribute("data-kind") !== kind) span.setAttribute("data-kind", kind);
+}
+
+function addTitle(el, originals) {
+  const want = "EN: " + originals.join(" · ");
+  const cur = el.getAttribute("title");
+  if (el.hasAttribute("data-vsm10-title")) {
+    const base = el.getAttribute("data-vsm10-title");
+    const next = base ? base + " · " + want : want;
+    if (cur !== next) el.setAttribute("title", next);
+    return;
+  }
+  if (cur && cur.includes(want)) return;
+  el.setAttribute("data-vsm10-title", cur || "");
+  el.setAttribute("title", cur ? cur + " · " + want : want);
+}
+
+const decorateTimers = new WeakMap();
+function scheduleDecorate(doc) {
+  if (!doc || currentMode === "en" || decorateTimers.has(doc)) return;
+  const win = doc.defaultView || window;
+  decorateTimers.set(doc, win.setTimeout(() => { decorateTimers.delete(doc); decorate(doc); }, 30));
+}
+
+function decorate(doc) {
+  if (!doc || currentMode === "en") return;
+  decorating = true;
+  try {
+    ensureDecoCss(doc);
+    for (const el of [...touchedParents]) {
+      if (!el || !el.isConnected || el.ownerDocument !== doc) continue;
+      if (el.closest("[data-no-i18n]")) continue;
+      const originals = ownOriginals(el);
+      const attrOrig = attrOriginals.get(el);
+      const allOrig = [...new Set(originals.concat(attrOrig ? Object.values(attrOrig) : []))];
+      if (allOrig.length) addTitle(el, allOrig);
+      const visible = ownVisibleText(el);
+      let deco = "";
+      let kind = "";
+      if (originals.length && visible && /\p{L}/u.test(visible) && LABEL_TAGS.has(el.tagName)) {
+        const en = originals.join(" · ");
+        const norm = (x) => x.toLowerCase().replace(/[\s:：.]+$/u, "").trim();
+        const same = norm(en) === norm(visible) || /[\u0400-\u04FF]/.test(en); // original equals the visible text, or is not English
+        if (currentMode === "ruen") {
+          if (!same && visible.length <= 90 && en.length <= 160) { deco = en; kind = "ruen"; }
+        } else {
+          const limit = el.tagName === "BUTTON" || el.tagName === "A" ? 30 : 60;
+          if (visible.length <= limit) {
+            const terms = keyTermsFor(visible, en).filter((t) => {
+              const code = t === "S3* · audit" ? /S3\*|3\*/ : (t.match(/^System ([1-5])$/) ? new RegExp("S" + t.slice(-1) + "(?![0-9*])") : null);
+              if (code && code.test([...el.childNodes].filter((n) => !(n.nodeType === 1 && n.classList.contains(DECO_CLASS))).map((n) => n.textContent).join(" "))) return false; // code already shown
+              return true;
+            });
+            if (terms.length) { deco = terms.join(" · "); kind = "key"; }
+          }
+        }
+      }
+      setDeco(el, deco, kind);
+    }
+  } finally {
+    decorating = false;
+  }
+}
+
 export function bootI18n(doc = document) {
   const lang = getLang();
   let scheduled = false;
@@ -235,6 +413,6 @@ export function bootI18n(doc = document) {
   };
   new MutationObserver(keep).observe(doc.documentElement, { childList: true, subtree: true });
   keep();
-  if (lang === "ru") installOn(doc);
+  if (lang !== "en") installOn(doc);
   return lang;
 }
